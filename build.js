@@ -102,7 +102,7 @@ function addPhoto(rel) {
   // Обложка каталога: файл лежит в папке каталога и называется как эта папка (Aura/Aura.jpg)
   if (parts.length >= 2) {
     const parent = parts[parts.length - 2];
-    if (norm(base) && (norm(base) === norm(parent) || (norm(parent).length >= 4 && norm(base).length >= 4 && (norm(base).includes(norm(parent)) || norm(parent).includes(norm(base)))))) {
+    if (norm(base) && norm(base) === norm(parent)) {   // имя файла должно совпадать с именем папки целиком
       const key = norm(parent);
       (covers[key] = covers[key] || []).push({ b: parts.length >= 3 ? norm(parts[0]) : '', p: 'photos/' + toJpg(rel) });
       coverLog.push(rel);
