@@ -22,25 +22,33 @@ fs.copyFileSync('index.html', path.join(OUT, 'index.html'));
 
 // Известные артикулы берём из таблицы товаров, зашитой в index.html:
 // так номер находится в имени файла как угодно (35422_wall, 35422-rapport, Aura 35422 и т.д.)
+// Ключ артикула (так же, как на сайте): "CO 1001" -> "CO1001", "2401-1 RTE" -> "2401-1"
+function artKey(a) { const m = a.match(/^(\S+)\s+(\d\S*)/); return m ? m[1] + m[2] : a.split(/\s+/)[0]; }
 const known = new Map(); // артикул в нижнем регистре -> артикул как в таблице
 try {
   const html = fs.readFileSync('index.html', 'utf8');
   const raw = JSON.parse(html.match(/const RAW=(\{[\s\S]*?\});\n/)[1]);
-  raw.r.forEach(r => { if (r[2]) { const a = r[2].split(/\s+/)[0]; known.set(a.toLowerCase(), a); } });
+  raw.r.forEach(r => { if (r[2]) { const a = artKey(r[2]); known.set(a.toLowerCase(), a); } });
   console.log('Известных артикулов в таблице:', known.size);
 } catch (e) { console.warn('Не удалось прочитать таблицу артикулов из index.html:', e.message); }
 
+function lookup(t) {                              // 35422-rapport -> 35422
+  while (t) {
+    if (known.has(t.toLowerCase())) return known.get(t.toLowerCase());
+    const cut = t.replace(/-[^-]*$/, '');
+    if (cut === t) break;
+    t = cut;
+  }
+  return null;
+}
 function findArticles(text) {
   const tokens = text.split(/[^A-Za-z0-9\u0400-\u04FF-]+/).filter(Boolean);
   const found = new Set();
-  for (const tok of tokens) {
-    let t = tok, hit = null;
-    while (t) {                                  // 35422-rapport -> 35422
-      if (known.has(t.toLowerCase())) { hit = known.get(t.toLowerCase()); break; }
-      const cut = t.replace(/-[^-]*$/, '');
-      if (cut === t) break;
-      t = cut;
-    }
+  for (let i = 0; i < tokens.length; i++) {
+    // сначала пробуем склеить два соседних слова: "VE 1001" -> "VE1001", "CO 1001" -> "CO1001"
+    const pair = i + 1 < tokens.length ? lookup(tokens[i] + tokens[i + 1]) : null;
+    if (pair) { found.add(pair); i++; continue; }
+    const hit = lookup(tokens[i]);
     if (hit) found.add(hit);
   }
   if (!found.size) tokens.filter(t => /\d/.test(t)).forEach(t => found.add(t)); // запасной вариант
@@ -111,7 +119,7 @@ function addPhoto(rel) {
   }
   const interior = parts.some(x => /интерьер|interior/i.test(x)) || /interior/i.test(base);
   const cleaned = base.replace(/interior\s*image/i, ' ').replace(/\([^)]*\)/g, ' ');
-  const rank = interior ? 3 : /rapport/i.test(base) ? 2 : /wall/i.test(base) ? 1 : 0; // обои, wall, rapport, интерьер
+  const rank = interior ? 3 : /rapport/i.test(base) ? 2 : /wall|square/i.test(base) ? 1 : 0; // обои/ornament, wall/square, rapport, интерьер
   const keys = findArticles(cleaned).filter(a => known.has(a.toLowerCase()));
   const looksGlue = /kleo|quelyd|клей|клеи|грунт|glue|primer/i.test(rel);
   const glueHits = (looksGlue || !keys.length) ? findGlue(rel.replace(/\.[^.]+$/, '')) : [];
